@@ -1,0 +1,5 @@
+# DP-LP on cached ViT-S/14 features WITHOUT L2 feature normalisation (seed 0), for comparison with lp_seeds.txt
+LP eps=inf lr=0.001 fn=0 seed=0          val 0.6351 | test 0.6499 I-II=0.6327 III-IV=0.6687 V-VI=0.6556
+LP eps=8 lr=0.001 fn=0 seed=0            val 0.4987 | test 0.5065 I-II=0.5080 III-IV=0.5015 V-VI=0.5164
+LP eps=8 lr=0.01 fn=0 seed=0             val 0.5536 | test 0.5608 I-II=0.5617 III-IV=0.5659 V-VI=0.5332
+LP eps=8 lr=0.1 fn=0 seed=0              val 0.5727 | test 0.5631 I-II=0.5662 III-IV=0.5696 V-VI=0.5101

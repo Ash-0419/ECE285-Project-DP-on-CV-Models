@@ -1,0 +1,11 @@
+--rank 16 --eps 8 --lr 3e-2 --lora_lr_mult 0.0333333 --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps inf --lr 3e-2 --lora_lr_mult 0.0333333 --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps 8 --lr 1e-1 --lora_lr_mult 0.01 --clip_mode per_layer --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps 8 --lr 1e-1 --lora_lr_mult 0.003 --clip_mode per_layer --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps 8 --lr 1e-1 --lora_lr_mult 0.01 --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps inf --lr 1e-1 --lora_lr_mult 0.01 --feat_norm --seed 0 --out results/lora_fn2
+--rank 0 --eps 8 --lr 1e-1 --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps 8 --lr 1e-1 --lora_lr_mult 0.001 --feat_norm --seed 0 --out results/lora_fn2
+--rank 4 --eps 8 --lr 1e-1 --lora_lr_mult 0.003 --feat_norm --seed 0 --out results/lora_fn2
+--rank 16 --eps 8 --lr 1e-1 --lora_lr_mult 0.003 --batch 2048 --feat_norm --seed 0 --out results/lora_fn2
+--rank 0 --eps inf --lr 1e-1 --feat_norm --seed 0 --out results/lora_fn2

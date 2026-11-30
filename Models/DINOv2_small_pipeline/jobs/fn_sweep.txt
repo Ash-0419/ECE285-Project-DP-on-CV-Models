@@ -1,0 +1,9 @@
+--rank 16 --eps 8 --lr 1e-3 --feat_norm --seed 0 --out results/lora_fn
+--rank 16 --eps 8 --lr 3e-3 --feat_norm --seed 0 --out results/lora_fn
+--rank 16 --eps inf --lr 1e-3 --feat_norm --seed 0 --out results/lora_fn
+--rank 0 --eps 8 --lr 3e-3 --feat_norm --seed 0 --out results/lora_fn
+--rank 16 --eps 8 --lr 3e-3 --lora_lr_mult 0.1 --feat_norm --seed 0 --out results/lora_fn
+--rank 16 --eps 8 --lr 3e-3 --batch 2048 --feat_norm --seed 0 --out results/lora_fn
+--rank 4 --eps 8 --lr 3e-3 --feat_norm --seed 0 --out results/lora_fn
+--rank 16 --eps inf --lr 3e-3 --feat_norm --seed 0 --out results/lora_fn
+--rank 0 --eps inf --lr 3e-3 --feat_norm --seed 0 --out results/lora_fn

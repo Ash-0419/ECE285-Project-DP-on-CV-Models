@@ -1,0 +1,4 @@
+# large local caches and run logs
+cache/
+logs/
+.venv/

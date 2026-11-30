@@ -1,0 +1,33 @@
+{
+  "method": "linear",
+  "model": "facebook/dinov2-base",
+  "epsilon": 1.0,
+  "delta": 1e-05,
+  "noise_multiplier": 8.125,
+  "seed": 4,
+  "hparams": {
+    "epochs": 50,
+    "lr": 0.001,
+    "batch_size": 1024,
+    "physical_batch": 1024,
+    "clip": 1.0
+  },
+  "val": {
+    "overall": 0.45072556457304164,
+    "I-II": 0.4491951385116059,
+    "n_I-II": 1169,
+    "III-IV": 0.4594951034120174,
+    "n_III-IV": 911,
+    "V-VI": 0.42755324846537307,
+    "n_V-VI": 322
+  },
+  "test": {
+    "overall": 0.4586226590660587,
+    "I-II": 0.46863864160675717,
+    "n_I-II": 1161,
+    "III-IV": 0.45318614112830086,
+    "n_III-IV": 917,
+    "V-VI": 0.41935483870967744,
+    "n_V-VI": 324
+  }
+}

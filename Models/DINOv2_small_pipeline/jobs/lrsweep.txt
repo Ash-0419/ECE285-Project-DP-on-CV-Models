@@ -1,0 +1,10 @@
+--rank 16 --eps inf --lr 1e-3 --seed 0 --out results/lora
+--rank 16 --eps 8 --lr 1e-3 --seed 0 --out results/lora
+--rank 16 --eps 1 --lr 1e-3 --seed 0 --out results/lora
+--rank 16 --eps inf --lr 3e-4 --seed 0 --out results/lora
+--rank 16 --eps 8 --lr 3e-4 --seed 0 --out results/lora
+--rank 16 --eps 8 --opt sgd --lr 0.5 --seed 0 --out results/lora
+--rank 16 --eps 8 --opt sgd --lr 2 --seed 0 --out results/lora
+--rank 16 --eps 1 --lr 3e-4 --seed 0 --out results/lora
+--rank 16 --eps 1 --opt sgd --lr 0.5 --seed 0 --out results/lora
+--rank 16 --eps 1 --opt sgd --lr 2 --seed 0 --out results/lora

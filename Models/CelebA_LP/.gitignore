@@ -1,0 +1,5 @@
+# local data, caches and logs
+celeba_raw/
+cache/
+logs/
+*.npz

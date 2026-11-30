@@ -1,0 +1,102 @@
+{
+ "sigma": 1.19140625,
+ "eps_spent": 7.9987258005159685,
+ "val": {
+  "adj_acc": 0.9393466552574621,
+  "adj_bal_acc": 0.8981623946829878,
+  "adj_acc_female": 0.9095450959768604,
+  "adj_bal_acc_female": 0.8985791650003119,
+  "adj_acc_female_notblond": 0.9206795547744581,
+  "adj_acc_female_blond": 0.8764787752261656,
+  "adj_acc_male": 0.9795459919602743,
+  "adj_bal_acc_male": 0.6187645727882557,
+  "adj_acc_male_notblond": 0.9957709038182697,
+  "adj_acc_male_blond": 0.24175824175824176,
+  "adj_worst_group_acc": 0.24175824175824176,
+  "raw_acc": 0.9426687471686717,
+  "raw_bal_acc": 0.8840609789121496,
+  "raw_acc_female": 0.915330002629503,
+  "raw_bal_acc_female": 0.8900987338149557,
+  "raw_acc_female_notblond": 0.9409490333919156,
+  "raw_acc_female_blond": 0.8392484342379958,
+  "raw_acc_male": 0.9795459919602743,
+  "raw_bal_acc_male": 0.583835690650577,
+  "raw_acc_male_notblond": 0.9973417109714838,
+  "raw_acc_male_blond": 0.17032967032967034,
+  "raw_worst_group_acc": 0.17032967032967034
+ },
+ "test": {
+  "adj_acc": 0.9462979661356578,
+  "adj_bal_acc": 0.9003020208016284,
+  "adj_acc_female": 0.9251245202906835,
+  "adj_bal_acc_female": 0.9046209338886375,
+  "adj_acc_female_notblond": 0.9390805774546944,
+  "adj_acc_female_blond": 0.8701612903225806,
+  "adj_acc_male": 0.9799092676604018,
+  "adj_bal_acc_male": 0.6914583794145838,
+  "adj_acc_male_notblond": 0.9940278699402787,
+  "adj_acc_male_blond": 0.3888888888888889,
+  "adj_worst_group_acc": 0.3888888888888889,
+  "raw_acc": 0.947400060114217,
+  "raw_bal_acc": 0.8773951987818349,
+  "raw_acc_female": 0.9261860047358537,
+  "raw_bal_acc_female": 0.8852805653996175,
+  "raw_acc_female_notblond": 0.9540288727347189,
+  "raw_acc_female_blond": 0.8165322580645161,
+  "raw_acc_male": 0.9810758263123784,
+  "raw_bal_acc_male": 0.6513842807638428,
+  "raw_acc_male_notblond": 0.99721300597213,
+  "raw_acc_male_blond": 0.3055555555555556,
+  "raw_worst_group_acc": 0.3055555555555556
+ },
+ "clip_stats": {
+  "female_notblond": {
+   "n": 720217.0,
+   "mean_norm": 3.9553156643576415,
+   "clip_frac": 0.14464390593390603
+  },
+  "female_blond": {
+   "n": 230350.0,
+   "mean_norm": 18.478342681933277,
+   "clip_frac": 0.5132363794226178
+  },
+  "male_notblond": {
+   "n": 48715.0,
+   "mean_norm": 0.36460549837453105,
+   "clip_frac": 0.02941599096787437
+  },
+  "male_blond": {
+   "n": 1033.0,
+   "mean_norm": 65.3662911929183,
+   "clip_frac": 0.9767666989351403
+  }
+ },
+ "run": "m0.05_eps8_lr0.001_s0",
+ "share": 0.05,
+ "male_frac": 0.05,
+ "n_male": 1000,
+ "n_blond_male": 20,
+ "eps": 8.0,
+ "lr": 0.001,
+ "seed": 0,
+ "args": {
+  "recipe": "base",
+  "data": "cache/celeba",
+  "backbone": "hf_dinov2-base",
+  "rep": "cls_mean",
+  "no_feat_norm": true,
+  "n_train": 20000,
+  "shares": "0.01,0.02,0.05,0.1,0.2,nat",
+  "eps": "8",
+  "seeds": "0,1,2,3,4",
+  "lrs": "0.001",
+  "epochs": 50,
+  "batch": 1024,
+  "clip": 1.0,
+  "delta": 1e-05,
+  "threads": 4,
+  "out": null
+ },
+ "feat_norm": false,
+ "time_s": 21.538084745407104
+}

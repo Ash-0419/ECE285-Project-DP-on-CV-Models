@@ -11,10 +11,10 @@ The DP setup is the same as our Fitzpatrick DP-LP:
 
 Learning rates were picked on validation at the natural share with seed 0: 0.1 for ε = 1, 3, 8 and 0.3 for ε = ∞. Each (share, ε) combination ran with 5 seeds. A seed fixes the training sample, and the same sample is used at every ε, so each cost of privacy is a paired difference.
 
-## Reproduce (run from this folder)
+### Reproduce (run from this folder)
 
 ```bash
-# CelebA (11.7 GB, non-commercial research licence; not committed)
+# CelebA (11.7 GB)
 python -I -c "from huggingface_hub import snapshot_download; snapshot_download('flwrlabs/celeba', repo_type='dataset', local_dir='celeba_raw', allow_patterns=['img_align+identity+attr/*'])"
 python -I src/celeba_features.py --gpu 0      # ~4 min; cache/celeba/{meta.csv, feats_vits14.npy, feats_vitb14.npy}
 python -I src/celeba_sweep.py --shares nat --seeds 0 --lrs 0.01,0.03,0.1,0.3          # learning-rate check
@@ -28,7 +28,7 @@ To use DINOv2-base, or CLS + mean-patch features as in the DINOv2-base Fitzpatri
 
 The per-run test logits (`*_test.npz`) are not committed. They are only needed for bootstrap confidence intervals.
 
-## Results (`results/vits14_cls_fn_n20000/summary/`)
+### Results (`results/vits14_cls_fn_n20000/summary/`)
 
 Test balanced accuracy for men, as a mean over 5 seeds:
 
@@ -41,15 +41,15 @@ Test balanced accuracy for men, as a mean over 5 seeds:
 For women, balanced accuracy is 0.88–0.90 in every setting. The cost of privacy at ε = 1 is about 0.02 for women. For men it rises steadily with their share, from −0.05 at 1% to +0.075 at the natural share.
 
 The other files in the folder:
-- `delta.csv`: the paired cost of privacy for each gender.
-- `clip_stats.csv`: how often gradients were clipped in each gender × label group. Blond men are clipped 84–95% of the time, blond women 25–35%, and everyone else 0–6%.
+-> `delta.csv`: the paired cost of privacy for each gender.
+-> `clip_stats.csv`: how often gradients were clipped in each gender × label group. Blond men are clipped 84–95% of the time, blond women 25–35%, and everyone else 0–6%.
 
-## Shared recipe (`--recipe base`, `results/dinov2_base_n20000/`)
+### Shared recipe (`--recipe base`, `results/dinov2_base_n20000/`)
 
 This rerun matches `Models/DINOv2/dinov2_fitz.py`:
 - features from `src/celeba_features_base.py`: Hugging Face DINOv2-base, Resize 256 + CenterCrop 224, [CLS ‖ mean patch], not normalised;
 - default head init, AdamW at a constant 1e-3, 50 epochs, batch 1024;
-- predictions by plain argmax; 5 seeds.
+- predictions by plain argmax,5 seeds.
 
 ```bash
 python -I src/celeba_features_base.py --gpu 0     # ~7 min -> cache/celeba/feats_hf_dinov2-base.npy

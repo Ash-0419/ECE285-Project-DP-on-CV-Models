@@ -3,16 +3,6 @@
 
 Predicts the 3-way label (benign / malignant / non-neoplastic) and reports balanced
 accuracy overall and per skin-type group (I-II, III-IV, V-VI).
-
-Examples
-  # non-private baseline (epsilon = inf)
-  python dinov2_fitz.py --csv fitzpatrick17k.csv --img-dir images --method linear --epsilon inf
-  # DP linear probe at epsilon = 8
-  python dinov2_fitz.py --csv fitzpatrick17k.csv --img-dir images --method linear --epsilon 8
-  # DP LoRA at epsilon = 8
-  python dinov2_fitz.py --csv fitzpatrick17k.csv --img-dir images --method lora --epsilon 8
-
-pip install torch torchvision transformers peft opacus scikit-learn pandas pillow
 """
 import argparse
 import json
@@ -44,7 +34,7 @@ DEFAULTS = {  # per-method defaults; any of them can be overridden on the comman
 }
 
 
-# ----------------------------------------------------------------------------- data
+#data
 def load_metadata(csv_path, img_dir, ext):
     df = pd.read_csv(csv_path)
     df = df[df["fitzpatrick_scale"].isin(list(SKIN_GROUP))].copy()  # drops -1 = unknown type
@@ -112,7 +102,7 @@ EVAL_TF = transforms.Compose([
 ])
 
 
-# ----------------------------------------------------------------------------- models
+#models
 def pool(h):
     """CLS token concatenated with mean of patch tokens (standard DINOv2 linear-probe feature)."""
     return torch.cat([h[:, 0], h[:, 1:].mean(1)], dim=-1)
@@ -147,7 +137,7 @@ class LoRAClassifier(nn.Module):
         return self.head(pool(self.backbone(pixel_values=x).last_hidden_state))
 
 
-# ----------------------------------------------------------------------------- training
+#training
 def train_ds_labels(ds):
     return ds.tensors[1] if isinstance(ds, TensorDataset) else ds.y
 
@@ -163,8 +153,6 @@ def train(model, train_ds, args, device, verbose=True):
     params = [p for p in model.parameters() if p.requires_grad]
     log(f"trainable parameters: {sum(p.numel() for p in params):,}")
     opt = make_optimizer(params, args)
-    # In-memory features (linear probe) need no worker processes; spawning them every
-    # epoch is slow on macOS.
     workers = 0 if isinstance(train_ds, TensorDataset) else args.workers
     loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=workers,
                         persistent_workers=workers > 0)
@@ -174,14 +162,14 @@ def train(model, train_ds, args, device, verbose=True):
         from opacus import PrivacyEngine
         engine = PrivacyEngine(accountant="prv")
         model, opt, loader = engine.make_private_with_epsilon(
-            module=model, optimizer=opt, data_loader=loader,  # switches to Poisson sampling
+            module=model, optimizer=opt, data_loader=loader,  #switch to Poisson sampling
             target_epsilon=args.epsilon, target_delta=args.delta,
             epochs=args.epochs, max_grad_norm=args.clip,
         )
         log(f"DP-SGD: noise multiplier sigma = {opt.noise_multiplier:.3f}, clip C = {args.clip}")
 
     weight = None
-    if args.class_weighted:  # inverse-frequency weights -> optimises something close to balanced accuracy
+    if args.class_weighted:  #inverse-frequency weights
         counts = torch.bincount(torch.as_tensor(train_ds_labels(train_ds)), minlength=len(LABELS)).float()
         weight = (counts.sum() / (len(LABELS) * counts)).to(device)
         log(f"class weights: {weight.cpu().numpy().round(3)}")
@@ -191,7 +179,7 @@ def train(model, train_ds, args, device, verbose=True):
         total, n = 0.0, 0
         if private:
             from opacus.utils.batch_memory_manager import BatchMemoryManager
-            # splits each logical (Poisson) batch into physical chunks; step() only fires on the last one
+            #splits each logical (Poisson) batch into physical chunks
             with BatchMemoryManager(data_loader=loader, max_physical_batch_size=args.physical_batch,
                                     optimizer=opt) as mem_loader:
                 for batch in mem_loader:
@@ -204,7 +192,7 @@ def train(model, train_ds, args, device, verbose=True):
                     opt.step()
                     total, n = total + loss.item() * len(y), n + len(y)
         else:
-            for batch in loader:  # gradient accumulation so the logical batch matches the DP runs
+            for batch in loader:  #gradient accumulation so the logical batch matches the DP runs
                 opt.zero_grad(set_to_none=True)
                 X, Y = batch[0], batch[1]
                 for x, y in zip(X.split(args.physical_batch), Y.split(args.physical_batch)):
@@ -221,7 +209,7 @@ def train(model, train_ds, args, device, verbose=True):
     return model, (opt.noise_multiplier if private else 0.0)
 
 
-# ----------------------------------------------------------------------------- evaluation
+#evaluation
 def group_metrics(pred, y, g):
     out = {"overall": balanced_accuracy_score(y, pred)}
     for k, name in enumerate(GROUP_NAMES):
@@ -240,7 +228,7 @@ def predict_images(model, df, device, workers):
     return torch.cat(preds).numpy()
 
 
-# ----------------------------------------------------------------------------- linear probe
+# linear probe
 def feature_cache_path(cache_dir, model_name, seed):
     return os.path.join(cache_dir, f"feats_{model_name.split('/')[-1]}_seed{seed}.pt")
 
@@ -269,7 +257,7 @@ def run_linear_probe(feats, args, device, verbose=True):
     return results, sigma
 
 
-# ----------------------------------------------------------------------------- main
+#main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="fitzpatrick17k.csv")
@@ -312,7 +300,7 @@ def main():
     print(pd.crosstab(tr["group"].map(dict(enumerate(GROUP_NAMES))), tr["three_partition_label"]))
 
     if args.method == "linear":
-        # Backbone is frozen, so features are computed once and cached; DP only touches the head.
+        #features are computed once and cached, DP only touches the head
         cache_dir = args.cache_dir or args.out
         os.makedirs(cache_dir, exist_ok=True)
         cache = feature_cache_path(cache_dir, args.model, args.seed)

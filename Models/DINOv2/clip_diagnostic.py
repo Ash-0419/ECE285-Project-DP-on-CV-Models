@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Per-group clipping diagnostic for the DP linear probe.
-
 For a linear head with cross-entropy, each example's gradient has an exact closed form:
     grad_W = (p - y) x^T,  grad_b = (p - y)   =>   ||grad|| = ||p - y|| * sqrt(||x||^2 + 1)
 where p is the softmax output and y the one-hot label. So we can compute every training
-example's gradient norm directly, without Opacus, and see what DP-SGD's clipping at C does
-to each skin-type group and each class.
+example's gradient norm and see what DP-SGD's clipping at C does to each skin-type group and each class.
 
-It compares two settings at the same epsilon on one seed's cached features:
+It compares two settings at the same epsilon:
   raw : the progress-report setup (unnormalized features, AdamW lr 1e-3, C 1, 50 epochs, batch 1024)
   l2  : the tuned setup (L2-normalized features, SGD lr 3, C 1, 100 epochs, batch 1024)
 and measures each at the start of training (untrained head) and at the end of DP training.
@@ -19,9 +17,6 @@ Columns in the output:
   clipped    share of examples whose gradient norm exceeds C (so it gets cut to length C)
   keep       mean of min(1, C / ||grad||): the share of each gradient that survives clipping.
              If `keep` differs between groups or classes, clipping is re-weighting them.
-
-Example:
-  python3 Models/DINOv2/clip_diagnostic.py --cache results_base/feats_dinov2-base_seed0.pt
 """
 import argparse
 import os
@@ -35,9 +30,9 @@ import torch.nn.functional as F
 from torch.utils.data import TensorDataset
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dinov2_fitz import GROUP_NAMES, LABELS, l2_normalize, train  # noqa: E402
+from dinov2_fitz import GROUP_NAMES, LABELS, l2_normalize, train 
 
-CLASS_NAMES = list(LABELS)  # benign, malignant, non-neoplastic (index order)
+CLASS_NAMES = list(LABELS)  # benign, malignant, non-neoplastic 
 
 SETTINGS = {
     "raw": dict(l2norm=False, optimizer="adamw", lr=1e-3, clip=1.0, epochs=50, batch_size=1024),

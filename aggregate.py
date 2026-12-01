@@ -30,7 +30,7 @@ if not rows:
     raise SystemExit(f"no result files found in {args.folder}")
 df = pd.DataFrame(rows)
 
-# Delta per seed against the same seed's non-private run (same split, so a paired comparison)
+# Delta per seed against the same seed's non-prvate run (same split, so a paired comparison)
 base = df[df["epsilon"].map(math.isinf)].set_index(["method", "model", "seed"])[GROUPS]
 for g in GROUPS:
     df[f"delta_{g}"] = [base.loc[(m, mo, s), g] - v if (m, mo, s) in base.index else float("nan")

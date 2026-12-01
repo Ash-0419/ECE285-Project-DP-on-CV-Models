@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
 """Grid search for the DP linear probe on cached DINOv2 features.
-
 Runs every combination of optimizer x learning rate x clipping norm x epochs x batch size
 at one privacy budget (default eps = 8) on one seed's cached features, all in one process.
 Configurations are ranked by VALIDATION balanced accuracy (overall). Test numbers are saved
 but never used for the choice.
-
-Example:
-  python3 Models/DINOv2/tune_linear.py --cache results_base/feats_dinov2-base_seed0.pt --l2norm
-Writes tuning_eps8.0.csv next to the cache and prints the best setting plus the sweep command.
 """
 import argparse
 import itertools
@@ -22,7 +17,7 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dinov2_fitz import GROUP_NAMES, run_linear_probe  # noqa: E402
+from dinov2_fitz import GROUP_NAMES, run_linear_probe  
 
 GRID = {
     "adamw": {"lr": [1e-3, 3e-3, 1e-2, 3e-2]},

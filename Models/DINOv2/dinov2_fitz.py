@@ -1,15 +1,26 @@
 #!/usr/bin/env python3
-"""
-DINOv2 on Fitzpatrick17k
+"""DINOv2 on Fitzpatrick17k: linear probing or LoRA, with or without DP-SGD (Opacus).
 
 Predicts the 3-way label (benign / malignant / non-neoplastic) and reports balanced
 accuracy overall and per skin-type group (I-II, III-IV, V-VI).
 
+Examples
+  # non-private baseline (epsilon = inf)
+  python dinov2_fitz.py --csv fitzpatrick17k.csv --img-dir images --method linear --epsilon inf
+  # DP linear probe at epsilon = 8
+  python dinov2_fitz.py --csv fitzpatrick17k.csv --img-dir images --method linear --epsilon 8
+  # DP LoRA at epsilon = 8
+  python dinov2_fitz.py --csv fitzpatrick17k.csv --img-dir images --method lora --epsilon 8
+
+pip install torch torchvision transformers peft opacus scikit-learn pandas pillow
 """
 import argparse
 import json
 import math
 import os
+import warnings
+
+warnings.filterwarnings("ignore", message=".*urllib3 v2 only supports OpenSSL.*")
 
 import numpy as np
 import pandas as pd
@@ -33,7 +44,7 @@ DEFAULTS = {  # per-method defaults; any of them can be overridden on the comman
 }
 
 
-#data
+# ----------------------------------------------------------------------------- data
 def load_metadata(csv_path, img_dir, ext):
     df = pd.read_csv(csv_path)
     df = df[df["fitzpatrick_scale"].isin(list(SKIN_GROUP))].copy()  # drops -1 = unknown type
@@ -101,8 +112,9 @@ EVAL_TF = transforms.Compose([
 ])
 
 
-# models
+# ----------------------------------------------------------------------------- models
 def pool(h):
+    """CLS token concatenated with mean of patch tokens (standard DINOv2 linear-probe feature)."""
     return torch.cat([h[:, 0], h[:, 1:].mean(1)], dim=-1)
 
 
@@ -127,7 +139,7 @@ class LoRAClassifier(nn.Module):
         dim = backbone.config.hidden_size
         cfg = LoraConfig(r=r, lora_alpha=r, target_modules=["query", "value"], lora_dropout=0.0, bias="none")
         self.backbone = inject_adapter_in_model(cfg, backbone)
-        for name, p in self.backbone.named_parameters(): 
+        for name, p in self.backbone.named_parameters():  # only LoRA A/B matrices are trained
             p.requires_grad = "lora_" in name
         self.head = nn.Linear(2 * dim, n_classes)
 
@@ -135,12 +147,27 @@ class LoRAClassifier(nn.Module):
         return self.head(pool(self.backbone(pixel_values=x).last_hidden_state))
 
 
-# training
-def train(model, train_ds, args, device):
+# ----------------------------------------------------------------------------- training
+def train_ds_labels(ds):
+    return ds.tensors[1] if isinstance(ds, TensorDataset) else ds.y
+
+
+def make_optimizer(params, args):
+    if getattr(args, "optimizer", "adamw") == "sgd":
+        return torch.optim.SGD(params, lr=args.lr, momentum=args.momentum)
+    return torch.optim.AdamW(params, lr=args.lr, weight_decay=0.0)
+
+
+def train(model, train_ds, args, device, verbose=True):
+    log = print if verbose else (lambda *a, **k: None)
     params = [p for p in model.parameters() if p.requires_grad]
-    print(f"trainable parameters: {sum(p.numel() for p in params):,}")
-    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.0)
-    loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=args.workers)
+    log(f"trainable parameters: {sum(p.numel() for p in params):,}")
+    opt = make_optimizer(params, args)
+    # In-memory features (linear probe) need no worker processes; spawning them every
+    # epoch is slow on macOS.
+    workers = 0 if isinstance(train_ds, TensorDataset) else args.workers
+    loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=workers,
+                        persistent_workers=workers > 0)
     private = math.isfinite(args.epsilon)
     engine = None
     if private:
@@ -151,9 +178,14 @@ def train(model, train_ds, args, device):
             target_epsilon=args.epsilon, target_delta=args.delta,
             epochs=args.epochs, max_grad_norm=args.clip,
         )
-        print(f"DP-SGD: noise multiplier sigma = {opt.noise_multiplier:.3f}, clip C = {args.clip}")
+        log(f"DP-SGD: noise multiplier sigma = {opt.noise_multiplier:.3f}, clip C = {args.clip}")
 
-    loss_fn = nn.CrossEntropyLoss()
+    weight = None
+    if args.class_weighted:  # inverse-frequency weights -> optimises something close to balanced accuracy
+        counts = torch.bincount(torch.as_tensor(train_ds_labels(train_ds)), minlength=len(LABELS)).float()
+        weight = (counts.sum() / (len(LABELS) * counts)).to(device)
+        log(f"class weights: {weight.cpu().numpy().round(3)}")
+    loss_fn = nn.CrossEntropyLoss(weight=weight)
     for ep in range(args.epochs):
         model.train()
         total, n = 0.0, 0
@@ -183,12 +215,13 @@ def train(model, train_ds, args, device):
                 opt.step()
         msg = f"epoch {ep + 1}/{args.epochs}  train loss {total / max(n, 1):.4f}"
         if private:
-            msg += f"  eps spent {engine.get_epsilon(args.delta):.2f}"
-        print(msg)
+            if verbose:
+                msg += f"  eps spent {engine.get_epsilon(args.delta):.2f}"
+        log(msg)
     return model, (opt.noise_multiplier if private else 0.0)
 
 
-# evaluation
+# ----------------------------------------------------------------------------- evaluation
 def group_metrics(pred, y, g):
     out = {"overall": balanced_accuracy_score(y, pred)}
     for k, name in enumerate(GROUP_NAMES):
@@ -207,7 +240,36 @@ def predict_images(model, df, device, workers):
     return torch.cat(preds).numpy()
 
 
-# main
+# ----------------------------------------------------------------------------- linear probe
+def feature_cache_path(cache_dir, model_name, seed):
+    return os.path.join(cache_dir, f"feats_{model_name.split('/')[-1]}_seed{seed}.pt")
+
+
+def l2_normalize(X):
+    """Scale each feature vector to unit length. Uses only that one example, so it costs no privacy,
+    and it bounds the head's per-example gradient norm by about sqrt(2), so clipping no longer
+    cuts nearly every gradient."""
+    return X / X.norm(dim=1, keepdim=True).clamp_min(1e-12)
+
+
+def run_linear_probe(feats, args, device, verbose=True):
+    """Train a linear head on cached features; returns ({'val': metrics, 'test': metrics}, sigma)."""
+    prep = l2_normalize if args.l2norm else (lambda X: X)
+    torch.manual_seed(args.seed)
+    head = nn.Linear(feats["train"][0].shape[1], len(LABELS)).to(device)
+    train_ds = TensorDataset(prep(feats["train"][0]), feats["train"][1])
+    head, sigma = train(head, train_ds, args, device, verbose=verbose)
+    head.eval()
+    results = {}
+    for name in ["val", "test"]:
+        X, Y, G = feats[name]
+        with torch.no_grad():
+            pred = head(prep(X).to(device)).argmax(1).cpu().numpy()
+        results[name] = group_metrics(pred, Y.numpy(), G.numpy())
+    return results, sigma
+
+
+# ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="fitzpatrick17k.csv")
@@ -219,13 +281,21 @@ def main():
     ap.add_argument("--epsilon", type=float, default=float("inf"), help="'inf' = non-private")
     ap.add_argument("--delta", type=float, default=1e-5)
     ap.add_argument("--lora-r", type=int, default=8)
+    ap.add_argument("--class-weighted", action="store_true",
+                    help="inverse-frequency class weights in the loss (helps balanced accuracy)")
     for k in ["epochs", "batch_size", "physical_batch"]:
         ap.add_argument(f"--{k.replace('_', '-')}", type=int, default=None)
     for k in ["lr", "clip"]:
         ap.add_argument(f"--{k}", type=float, default=None)
+    ap.add_argument("--optimizer", choices=["adamw", "sgd"], default="adamw")
+    ap.add_argument("--momentum", type=float, default=0.9, help="only used with --optimizer sgd")
+    ap.add_argument("--l2norm", action="store_true",
+                    help="linear probe: scale each feature vector to unit length (no privacy cost)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--cache-dir", default=None,
+                    help="where cached features live (default: --out); lets several result folders share them")
     args = ap.parse_args()
     for k, v in DEFAULTS[args.method].items():
         if getattr(args, k) is None:
@@ -241,29 +311,21 @@ def main():
     print(f"train {len(tr)}  val {len(va)}  test {len(te)}")
     print(pd.crosstab(tr["group"].map(dict(enumerate(GROUP_NAMES))), tr["three_partition_label"]))
 
-    backbone = Dinov2Model.from_pretrained(args.model).to(device)
-    dim = backbone.config.hidden_size
-
     if args.method == "linear":
         # Backbone is frozen, so features are computed once and cached; DP only touches the head.
-        cache = os.path.join(args.out, f"feats_{args.model.split('/')[-1]}_seed{args.seed}.pt")
+        cache_dir = args.cache_dir or args.out
+        os.makedirs(cache_dir, exist_ok=True)
+        cache = feature_cache_path(cache_dir, args.model, args.seed)
         if os.path.exists(cache):
             feats = torch.load(cache)
         else:
+            backbone = Dinov2Model.from_pretrained(args.model).to(device)
             feats = {name: extract_features(backbone, d, device, args.workers)
                      for name, d in [("train", tr), ("val", va), ("test", te)]}
             torch.save(feats, cache)
-        head = nn.Linear(2 * dim, len(LABELS)).to(device)
-        train_ds = TensorDataset(feats["train"][0], feats["train"][1])
-        head, sigma = train(head, train_ds, args, device)
-        head.eval()
-        results = {}
-        for name in ["val", "test"]:
-            X, Y, G = feats[name]
-            with torch.no_grad():
-                pred = head(X.to(device)).argmax(1).cpu().numpy()
-            results[name] = group_metrics(pred, Y.numpy(), G.numpy())
+        results, sigma = run_linear_probe(feats, args, device)
     else:
+        backbone = Dinov2Model.from_pretrained(args.model).to(device)
         model = LoRAClassifier(backbone, len(LABELS), args.lora_r).to(device)
         model, sigma = train(model, Images(tr, TRAIN_TF), args, device)
         results = {}
@@ -271,11 +333,15 @@ def main():
             pred = predict_images(model, d, device, args.workers)
             results[name] = group_metrics(pred, d["y"].to_numpy(), d["group"].to_numpy())
 
+    hparams = {k: getattr(args, k) for k in DEFAULTS[args.method]}
+    hparams.update(optimizer=args.optimizer, momentum=args.momentum if args.optimizer == "sgd" else None,
+                   l2norm=args.l2norm)
     record = {"method": args.method, "model": args.model, "epsilon": args.epsilon, "delta": args.delta,
-              "noise_multiplier": sigma, "seed": args.seed,
-              "hparams": {k: getattr(args, k) for k in DEFAULTS[args.method]}, **results}
+              "noise_multiplier": sigma, "seed": args.seed, "class_weighted": args.class_weighted,
+              "hparams": hparams, **results}
     print(json.dumps(record, indent=2))
-    fname = f"{args.method}_eps{args.epsilon}_seed{args.seed}.json"
+    tag = "_cw" if args.class_weighted else ""
+    fname = f"{args.method}{tag}_eps{args.epsilon}_seed{args.seed}.json"
     with open(os.path.join(args.out, fname), "w") as f:
         json.dump(record, f, indent=2)
 

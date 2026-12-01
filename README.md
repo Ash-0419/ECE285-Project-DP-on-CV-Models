@@ -65,7 +65,7 @@ python3 -m venv .venv
 # torch 2.5.1+cu121, opacus 1.5.2, transformers 4.46.3, peft 0.13.2, timm 1.0.20
 ```
 
-The requirements pin CUDA 12.1 wheels. On a machine without CUDA (e.g. a Mac), install `torch` and `torchvision`
+The requirements pin CUDA 12.1 wheels. On a machine without CUDA, install `torch` and `torchvision`
 from the default index instead. The linear-probe scripts run on CPU once the features are cached.
 
 ### Data (not committed)
@@ -74,7 +74,7 @@ from the default index instead. The linear-probe scripts run on CPU once the fea
 
 - **Fitzpatrick17k:** `fitzpatrick17k.csv` plus the images, saved as `<md5hash>.jpg` in one folder. Rows with
   `fitzpatrick_scale = -1` (unknown skin type) are dropped, and so are images missing on disk.
-- **CelebA:** downloaded from the Hugging Face Hub by the command in `Models/CelebA_LP/README.md` (11.7 GB, non-commercial research licence).
+- **CelebA:** downloaded from the Hugging Face Hub in `Models/CelebA_LP/README.md` (11.7 GB, non-commercial research licence).
 
 ## The models
 
